@@ -1,15 +1,13 @@
-import json
-import logging
+import os
+import warnings
+from pathlib import Path
 from typing import Any
 from typing import Callable
 from typing import Optional
-
-import yaml
+from typing import Tuple
 
 from .client import submit
 from .client.futures import FutureInterface
-
-logger = logging.getLogger(__name__)
 
 
 def submit_graph(
@@ -22,61 +20,56 @@ def submit_graph(
 ) -> FutureInterface:
     """Submit a workflow to be executed remotely.
 
-    The client loads the workflow by default, for example from a file. With
-    `resolve_graph_remotely`, the worker loads the workflow.
+    A JSON or YAML workflow file that exists on the client is sent by content,
+    unless ``resolve_graph_remotely`` is true. The worker loads the workflow
+    with ``load_options``.
 
     :param graph: the workflow.
-    :param _convert_graph: loads the workflow on the client. Default: load JSON
-                           and YAML files.
+    :param _convert_graph: deprecated and ignored.
     :param _celery_options: options of the celery `send_task`, for example `queue`.
-    :param resolve_graph_remotely: load the workflow on the worker instead of on the
-                                   client, for example a file that only the worker
+    :param resolve_graph_remotely: send a workflow file by name instead of by
+                                   content, for example a file that only the worker
                                    can read.
     :param load_options: options of the function that loads the workflow.
     :param options: arguments of `ewoks.execute_graph` on the worker.
     """
-    if submit is None:
-        raise RuntimeError("requires the 'ewoksjob' package")
+    if _convert_graph is not None:
+        warnings.warn(
+            "The '_convert_graph' argument is deprecated and ignored.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if _celery_options is None:
         _celery_options = dict()
-
-    if resolve_graph_remotely:
-        deserialized_graph = None
-    else:
-        if _convert_graph is None:
-            _convert_graph = _load_graph
-        try:
-            deserialized_graph = _load_graph(graph, load_options=load_options)
-            ex = None
-        except Exception as e:
-            ex = e
-            deserialized_graph = None
-        if deserialized_graph is None:
-            if ex:
-                logger.warning(
-                    "Failed loading the graph on the client side (%s). Try loading it remotely.",
-                    ex,
-                )
-            else:
-                logger.warning(
-                    "Failed loading the graph on the client side. Try loading it remotely."
-                )
-
-    if deserialized_graph is None:
-        options["load_options"] = load_options
-    else:
-        graph = deserialized_graph
-
+    if not resolve_graph_remotely:
+        graph, load_options = _read_local_file(graph, load_options)
+    options["load_options"] = load_options
     return submit(args=(graph,), kwargs=options, **_celery_options)
 
 
-def _load_graph(graph, load_options: Optional[dict] = None) -> Any:
-    if not isinstance(graph, str):
-        return
-    if not graph.endswith((".json", ".yml", ".yaml")):
-        return
-    with open(graph, "r") as f:
-        if graph.endswith(".json"):
-            return json.load(f, **load_options)
-        else:
-            return yaml.safe_load(f, **load_options)
+_STRING_REPRESENTATIONS = {
+    ".json": "json_string",
+    ".yml": "yaml_string",
+    ".yaml": "yaml_string",
+}
+
+
+def _read_local_file(
+    graph: Any, load_options: Optional[dict]
+) -> Tuple[Any, Optional[dict]]:
+    """Return the content of a workflow file that exists on the client and the
+    load options for this content. Return the arguments unchanged for any other workflow.
+    """
+    if not isinstance(graph, (str, Path)):
+        return graph, load_options
+    representation = _STRING_REPRESENTATIONS.get(Path(graph).suffix.lower())
+    if representation is None:
+        return graph, load_options
+    if load_options is None:
+        load_options = dict()
+    path = os.path.join(load_options.get("root_dir") or "", graph)
+    if not os.path.isfile(path):
+        return graph, load_options
+    with open(path, "r") as f:
+        content = f.read()
+    return content, {**load_options, "representation": representation}
