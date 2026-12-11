@@ -46,7 +46,7 @@ def submit_graph(
         if _convert_graph is None:
             _convert_graph = _load_graph
         try:
-            deserialized_graph = _load_graph(graph, load_options=load_options)
+            deserialized_graph = _convert_graph(graph, load_options=load_options)
             ex = None
         except Exception as e:
             ex = e
