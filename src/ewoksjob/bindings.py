@@ -22,6 +22,9 @@ def submit_graph(
 ) -> FutureInterface:
     """Submit a workflow to be executed remotely.
 
+    The client loads the workflow by default, for example from a file. With
+    `resolve_graph_remotely`, the worker loads the workflow.
+
     :param graph: the workflow.
     :param _convert_graph: loads the workflow on the client. Default: load JSON
                            and YAML files.
