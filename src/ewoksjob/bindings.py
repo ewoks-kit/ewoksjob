@@ -20,9 +20,20 @@ def submit_graph(
     load_options: Optional[dict] = None,
     **options,
 ) -> FutureInterface:
-    """Submit a workflow to be executed remotely. The workflow is
-    resolved on the client-side by default (e.g. load from a file)
-    but can optionally be resolved remotely.
+    """Submit a workflow to be executed remotely.
+
+    The client loads the workflow by default, for example from a file. With
+    `resolve_graph_remotely`, the worker loads the workflow.
+
+    :param graph: the workflow.
+    :param _convert_graph: loads the workflow on the client. Default: load JSON
+                           and YAML files.
+    :param _celery_options: options of the celery `send_task`, for example `queue`.
+    :param resolve_graph_remotely: load the workflow on the worker instead of on the
+                                   client, for example a file that only the worker
+                                   can read.
+    :param load_options: options of the function that loads the workflow.
+    :param options: arguments of `ewoks.execute_graph` on the worker.
     """
     if submit is None:
         raise RuntimeError("requires the 'ewoksjob' package")
