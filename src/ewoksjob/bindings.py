@@ -71,6 +71,8 @@ def submit_graph(
 
 
 def _load_graph(graph, load_options: Optional[dict] = None) -> Any:
+    if load_options is None:
+        load_options = {}
     if not isinstance(graph, str):
         return
     if not graph.endswith((".json", ".yml", ".yaml")):
